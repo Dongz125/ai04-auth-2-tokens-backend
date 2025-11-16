@@ -1,6 +1,7 @@
 const bcrypt = require('bcrypt')
 const jwt = require('jsonwebtoken')
-const { prisma } = require('../config/prismaClient.js');
+const { prisma } = require('../config/prismaClient.js')
+const { default: jwtAction } = require('../actions/jwtAction.js')
 
 const userService = {
     register: async (email, password) => {
@@ -93,15 +94,14 @@ const userService = {
 
             // Tạo JWT token chỉ chứa thông tin cần thiết
             const { password: _, ...userData } = user
-            const token = jwt.sign(userData, process.env.JWT_SECRET, {
-                expiresIn: '7d',
-            })
+            const accessToken = jwtAction.generateAccessToken(userData)
+            const refreshToken = jwtAction.generateRefreshToken(userData)
 
             // Trả về kết quả
             return {
                 status: 'success',
                 code: 200,
-                data: token,
+                data: { accessToken, refreshToken },
                 message: 'Đăng nhập thành công',
             }
         } catch (error) {
@@ -111,6 +111,61 @@ const userService = {
                 code: 500,
                 data: null,
                 message: 'Đã xảy ra lỗi trong quá trình đăng nhập',
+            }
+        }
+    },
+
+    refreshToken: async (token) => {
+        try {
+            if (!token) {
+                return {
+                    status: 'error',
+                    code: 401,
+                    message: 'Không tìm thấy refresh token',
+                }
+            }
+
+            let userPayload
+            try {
+                userPayload = jwt.verify(
+                    token,
+                    process.env.REFRESH_TOKEN_SECRET,
+                )
+            } catch (err) {
+                return {
+                    status: 'error',
+                    code: 403, // Forbidden
+                    message: 'Refresh token không hợp lệ hoặc đã hết hạn',
+                }
+            }
+
+            const user = await prisma.user.findUnique({
+                where: { id: userPayload.id },
+            })
+            if (!user) {
+                return {
+                    status: 'error',
+                    code: 404,
+                    message: 'Người dùng không còn tồn tại',
+                }
+            }
+
+            // create new access token
+            const { password: _, ...newUserPayload } = user
+            const newAccessToken = jwtAction.generateAccessToken(newUserPayload)
+
+            return {
+                status: 'success',
+                code: 200,
+                data: { accessToken: newAccessToken },
+                message: 'Làm mới token thành công',
+            }
+        } catch (error) {
+            console.error('Lỗi khi làm mới token:', error)
+            return {
+                status: 'error',
+                code: 500,
+                message: 'Lỗi máy chủ nội bộ',
             }
         }
     },
