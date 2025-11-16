@@ -1,7 +1,7 @@
 const bcrypt = require('bcrypt')
 const jwt = require('jsonwebtoken')
 const { prisma } = require('../config/prismaClient.js')
-const { default: jwtAction } = require('../actions/jwtAction.js')
+const jwtAction = require('../actions/jwtAction.js')
 
 const userService = {
     register: async (email, password) => {
